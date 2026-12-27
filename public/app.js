@@ -41,7 +41,7 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 
 const NAV = [
   ['overview', '◈', 'Overview'], ['assistant', '✦', 'AI Assistant'], ['documents', '▤', 'My Documents'],
-  ['tasks', '✓', 'Tasks & Reminders'], ['finance', '₹', 'Finance'], ['vault', '⬢', 'Emergency Vault'],
+  ['tasks', '✓', 'Tasks & Reminders'], ['schedule','◷','Schedule'], ['games','🎮','Quests & Games'], ['finance', '₹', 'Finance'], ['vault', '⬢', 'Emergency Vault'],
   ['family', '♡', 'Family'], ['opportunities', '◎', 'Opportunities'], ['settings', '⚙', 'Settings']
 ];
 function openTasks() { return state.tasks.filter(t => !t.done); }
@@ -54,6 +54,7 @@ function renderNav() {
   $('#demoPill').style.display = state.demo ? '' : 'none';
   $('#avatar').textContent = (state.name || 'L').trim()[0].toUpperCase();
   document.documentElement.dataset.theme = state.theme || 'dark';
+  const hud=$('#hud'); if(hud && state.game){ const g=state.game; hud.innerHTML=`<span class="hud-pill level">Lv ${levelOf(g.xp)}</span><span class="hud-pill">⚡ ${g.xp} XP</span><span class="hud-pill">🪙 ${g.coins}</span><span class="hud-pill">🔥 ${g.streak}d</span>`; }
 }
 function closeMenu() { $('#sidebar').classList.remove('open'); $('#scrim').classList.remove('show'); }
 $('#menuBtn').onclick = () => { $('#sidebar').classList.add('open'); $('#scrim').classList.add('show'); };
@@ -68,7 +69,7 @@ function taskRow(t) {
   const d = t.due ? daysUntil(t.due) : null;
   const dueTag = t.done ? '<span class="tag ok">Done</span>' : d === null ? '' : d < 0 ? `<span class="tag hot">${-d}d overdue</span>` : d === 0 ? '<span class="tag warn">Today</span>' : `<span class="tag">in ${d}d</span>`;
   return `<div class="row ${t.done ? 'done' : ''}"><div class="grow"><div class="title">${esc(t.title)}</div>
-    <div class="meta">${fmtDate(t.due)} · ${esc(t.category || 'Personal')} · ${esc(t.assignee || 'Me')}${t.notes ? ' · ' + esc(t.notes) : ''}</div>
+    <div class="meta">${fmtDate(t.due)}${t.time?' · '+esc(t.time):''} · ${esc(t.category || 'Personal')} · ${esc(t.assignee || 'Me')}${t.notes ? ' · ' + esc(t.notes) : ''}</div>
     <span class="tag ${t.priority === 'high' ? 'hot' : t.priority === 'medium' ? 'warn' : ''}">${esc(t.priority)} priority</span>${dueTag}</div>
     <div class="actions">
       <button class="btn sm" data-act="toggle" data-id="${t.id}">${t.done ? 'Reopen' : 'Complete'}</button>
@@ -80,7 +81,7 @@ function sortedTasks(list) { const p = { high: 0, medium: 1, low: 2 }; return [.
 function bindTaskActions(root = document) {
   root.querySelectorAll('[data-act]').forEach(b => b.onclick = () => {
     const t = state.tasks.find(x => x.id === b.dataset.id); if (!t) return;
-    if (b.dataset.act === 'toggle') { t.done = !t.done; toast(t.done ? 'Completed ✓' : 'Reopened'); }
+    if (b.dataset.act === 'toggle') { t.done = !t.done; if(t.done && !t.xpAwarded){ t.xpAwarded=true; t.doneAt=todayISO(); award(t.priority==='high'?50:t.priority==='medium'?30:15, t.priority==='high'?15:8, 'Task complete'); } else toast(t.done ? 'Completed ✓' : 'Reopened'); }
     if (b.dataset.act === 'snooze') { const d = new Date((t.due || todayISO()) + 'T00:00:00'); d.setDate(d.getDate() + 1); t.due = d.toISOString().slice(0, 10); toast('Snoozed to ' + fmtDate(t.due)); }
     if (b.dataset.act === 'del-task') { state.tasks = state.tasks.filter(x => x.id !== t.id); toast('Task deleted'); }
     save(); render();
@@ -193,6 +194,7 @@ function viewOverview() {
     <h1>${greeting()}, ${esc(state.name)}.</h1>
     <p class="muted" style="max-width:640px">Never forget an important thing. Never lose control of your life. ${state.demo ? 'You are exploring with clearly-labelled demo data — clear it anytime in Settings.' : 'Here is what needs you today.'}</p>
     <form class="ask" id="heroAsk"><input id="heroInput" placeholder="Ask LIFEOS…  “add task pay rent tomorrow”" aria-label="Ask LIFEOS"><button class="btn primary">Ask</button></form></section>
+  ${gameHeroHTML()}
   <div class="grid">
     <div class="card span4"><div class="stat">${open.length}</div><div class="stat-label">Open tasks · ${open.filter(t => t.due && daysUntil(t.due) < 0).length} overdue</div></div>
     <div class="card span4"><div class="stat">${money(spend)}</div><div class="stat-label">Logged spending this month</div></div>
@@ -262,7 +264,7 @@ function viewTasks() {
     <form id="taskForm" class="form">
       <label class="full">Title<input name="title" required placeholder="e.g. Pay hostel fee"></label>
       <label>Due date<input name="due" type="date" value="${todayISO(1)}" required></label>
-      <label>Priority<select name="priority"><option>high</option><option selected>medium</option><option>low</option></select></label>
+      <label>Time<input name="time" type="time" value="09:00"></label><label>Priority<select name="priority"><option>high</option><option selected>medium</option><option>low</option></select></label>
       <label>Category<select name="category"><option>Personal</option><option>College</option><option>Career</option><option>Bills</option><option>Health</option><option>Family</option></select></label>
       <label>Assignee<select name="assignee"><option>Me</option>${state.family.map(f => `<option>${esc(f.name)}</option>`).join('')}</select></label>
       <label class="full">Notes<input name="notes" placeholder="Optional"></label>
@@ -371,9 +373,9 @@ function viewSettings() {
 
 function render() {
   renderNav();
-  const views = { overview: viewOverview, assistant: viewAssistant, documents: viewDocuments, tasks: viewTasks, finance: viewFinance, vault: viewVault, family: viewFamily, opportunities: viewOpportunities, settings: viewSettings };
+  const views = { overview: viewOverview, assistant: viewAssistant, documents: viewDocuments, tasks: viewTasks, finance: viewFinance, vault: viewVault, family: viewFamily, opportunities: viewOpportunities, settings: viewSettings, games: viewGames, schedule: viewSchedule };
   $('#view').innerHTML = views[view]();
-  bindTaskActions();
+  bindTaskActions(); bindGameActions();
   const hero = $('#heroAsk'); if (hero) hero.onsubmit = e => { e.preventDefault(); const v = $('#heroInput').value.trim(); if (v) { view = 'assistant'; askAI(v); } };
   const chatForm = $('#chatForm'); if (chatForm) { const chat = $('#chat'); chat.scrollTop = chat.scrollHeight;
     chatForm.onsubmit = e => { e.preventDefault(); const v = $('#chatInput').value.trim(); if (v) askAI(v); };
@@ -391,7 +393,7 @@ function render() {
     const { dates, amounts } = extract(name + ' ' + text);
     const summary = text ? text.replace(/\s+/g, ' ').slice(0, 220) + (text.length > 220 ? '…' : '') : 'Metadata-only document in this build (PDF/image contents are not read or uploaded). Add dates via “Create reminder”.';
     state.docs.unshift({ id: uid(), name, category: categorize(name, text), size, added: todayISO(), summary, dates, amounts, text: text.slice(0, 20000) });
-    save(); render(); toast('Document analysed ✓ ' + dates.length + ' date(s), ' + amounts.length + ' amount(s) found');
+    award(20,5,'Document analysed'); save(); render(); toast('Document analysed ✓ ' + dates.length + ' date(s), ' + amounts.length + ' amount(s) found');
   };
   document.querySelectorAll('[data-doc-del]').forEach(b => b.onclick = () => { state.docs = state.docs.filter(d => d.id !== b.dataset.docDel); save(); render(); toast('Document deleted'); });
   document.querySelectorAll('[data-doc-task]').forEach(b => b.onclick = () => {
@@ -401,7 +403,7 @@ function render() {
   });
   document.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { taskFilter = b.dataset.filter; render(); });
   const taskForm = $('#taskForm'); if (taskForm) taskForm.onsubmit = e => { e.preventDefault(); const f = new FormData(taskForm);
-    state.tasks.push({ id: uid(), title: f.get('title'), due: f.get('due'), priority: f.get('priority'), category: f.get('category'), assignee: f.get('assignee'), notes: f.get('notes'), done: false });
+    state.tasks.push({ id: uid(), title: f.get('title'), due: f.get('due'), time: f.get('time'), priority: f.get('priority'), category: f.get('category'), assignee: f.get('assignee'), notes: f.get('notes'), done: false });
     save(); render(); toast('Task added ✓'); };
   const expForm = $('#expForm'); if (expForm) expForm.onsubmit = e => { e.preventDefault(); const f = new FormData(expForm);
     state.expenses.push({ id: uid(), name: f.get('name'), amount: Number(f.get('amount')), date: f.get('date'), category: f.get('category'), recurring: !!f.get('recurring') });
@@ -445,7 +447,7 @@ function render() {
     state.tasks = state.tasks.filter(t => !t.title.startsWith('Demo:'));
     state.docs = state.docs.filter(d => !d.name.startsWith('Demo'));
     state.expenses = state.expenses.filter(e => !e.name.startsWith('Demo:'));
-    state.family = state.family.filter(f => !f.name.startsWith('Demo:'));
+    state.family = state.family.filter(f => !f.name.startsWith('Demo:')); if(state.game){state.game.habits=state.game.habits.filter(h=>!h.name.startsWith('Demo:'));state.game.board=state.game.board.filter(r=>!r.name.startsWith('Demo rival'));}
     state.demo = false; save(); render(); toast('Demo data cleared — this is now your LIFEOS'); };
   const resetDemoBtn = $('#resetDemoBtn'); if (resetDemoBtn) resetDemoBtn.onclick = () => { const theme = state.theme; state = seed(); state.theme = theme; vaultUnlocked = false; save(); render(); toast('Demo restored'); };
   const wipeBtn = $('#wipeBtn'); if (wipeBtn) wipeBtn.onclick = () => {
@@ -453,4 +455,139 @@ function render() {
     localStorage.removeItem('lifeos-v1'); state = seed(); state.demo = false; state.tasks = []; state.docs = []; state.expenses = []; state.family = []; state.chat = [{ role: 'ai', text: 'Fresh start. Add a task, upload a document, or ask me for help.' }];
     vaultUnlocked = false; save(); render(); toast('All data deleted'); };
 }
+
+/* ---------- LIFEOS Gamification: XP, quests, games, schedule ---------- */
+function defaultGame(){ return { xp:120, coins:40, streak:1, lastActive:todayISO(), achievements:[], claims:{}, habits:[{id:uid(),name:'Demo: Morning planning',icon:'🌅',dates:[]},{id:uid(),name:'Demo: 20-min learning',icon:'📚',dates:[]}], scores:{focus:0,memory:0,reaction:0,typing:0}, board:[{name:'Demo rival · Nova',xp:420},{name:'Demo rival · Kai',xp:260},{name:'Demo rival · Zara',xp:180}], log:[{date:todayISO(-2),xp:35,why:'Demo activity'},{date:todayISO(-1),xp:55,why:'Demo activity'},{date:todayISO(),xp:30,why:'Daily check-in'}] }; }
+function ensureGame(){ if(!state.game) state.game=defaultGame(); const g=state.game;
+  ['achievements','habits','board','log'].forEach(k=>{if(!Array.isArray(g[k]))g[k]=[]});
+  if(!g.claims)g.claims={}; if(!g.scores)g.scores={focus:0,memory:0,reaction:0,typing:0};
+  const today=todayISO(); if(g.lastActive!==today){ const y=todayISO(-1); g.streak=(g.lastActive===y)?(g.streak||0)+1:1; g.lastActive=today; }
+  return g; }
+ensureGame();
+function levelOf(xp){ return Math.floor(Math.sqrt((xp||0)/100))+1; }
+function levelProgress(xp){ const l=levelOf(xp), cur=Math.pow(l-1,2)*100, next=Math.pow(l,2)*100; return {level:l,cur,next,pct:Math.min(100,Math.round((xp-cur)/(next-cur)*100)),toNext:next-xp}; }
+const ACHIEVEMENTS=[
+ ['first-task','🎯','First Strike','Complete your first task',()=>state.tasks.some(t=>t.done)],
+ ['task-5','⚔️','Quest Runner','Complete 5 tasks',()=>state.tasks.filter(t=>t.done).length>=5],
+ ['level-3','🚀','Rising Star','Reach Level 3',()=>levelOf(state.game.xp)>=3],
+ ['coins-100','🪙','Coin Collector','Hold 100 coins',()=>state.game.coins>=100],
+ ['focus-1','🧠','Deep Focus','Finish a Focus session',()=>state.game.scores.focus>0],
+ ['memory-1','🃏','Memory Master','Win Memory Match',()=>state.game.scores.memory>0],
+ ['reflex','⚡','Lightning Reflex','Reaction under 350ms',()=>state.game.scores.reaction>0&&state.game.scores.reaction<350],
+ ['typing','⌨️','Keyboard Ninja','Typing 25+ WPM',()=>state.game.scores.typing>=25],
+ ['habit-3','🔥','Habit Builder','Check habits 3 times',()=>state.game.habits.reduce((a,h)=>a+h.dates.length,0)>=3],
+ ['streak-3','📅','On Fire','3-day streak',()=>state.game.streak>=3],
+ ['doc-1','📄','Document Sage','Store 2 documents',()=>state.docs.length>=2],
+ ['saver','💰','Money Watcher','Log 5 expenses',()=>state.expenses.length>=5]
+];
+function checkAchievements(){ const g=ensureGame(); ACHIEVEMENTS.forEach(([id,icon,name])=>{ const fn=ACHIEVEMENTS.find(a=>a[0]===id)[4]; if(fn()&&!g.achievements.includes(id)){ g.achievements.push(id); g.xp+=25; g.coins+=10; setTimeout(()=>toast(`🏆 Achievement unlocked: ${icon} ${name} +25 XP`),350); confetti(); } }); }
+function confetti(){ const wrap=document.createElement('div'); wrap.className='confetti'; wrap.innerHTML=Array.from({length:36},(_,i)=>`<i style="left:${Math.random()*100}%;background:hsl(${Math.random()*360} 90% 65%);animation-delay:${Math.random()*.25}s;transform:rotate(${Math.random()*360}deg)"></i>`).join(''); document.body.appendChild(wrap); setTimeout(()=>wrap.remove(),2200); }
+function award(xp,coins,why){ const g=ensureGame(), before=levelOf(g.xp); g.xp+=xp; g.coins+=coins; g.log.push({date:todayISO(),xp,why}); if(g.log.length>120)g.log=g.log.slice(-120); checkAchievements(); toast(`+${xp} XP · +${coins} 🪙 ${why}`); confetti(); if(levelOf(g.xp)>before) setTimeout(()=>toast(`🎉 LEVEL UP! You are now Level ${levelOf(g.xp)}`),500); }
+function ring(pct,label,sub){ const r=34,c=2*Math.PI*r; return `<div class="ring-wrap"><svg class="ring" viewBox="0 0 84 84"><circle cx="42" cy="42" r="${r}" class="ring-bg"/><circle cx="42" cy="42" r="${r}" class="ring-fg" stroke-dasharray="${c}" stroke-dashoffset="${c*(1-Math.min(100,pct)/100)}"/></svg><div class="ring-center"><strong>${label}</strong><span>${sub}</span></div></div>`; }
+function weekChart(){ const g=ensureGame(), days=[...Array(7)].map((_,i)=>todayISO(i-6)); const vals=days.map(d=>g.log.filter(x=>x.date===d).reduce((a,x)=>a+x.xp,0)); const max=Math.max(10,...vals);
+ return `<div class="xp-chart">${days.map((d,i)=>`<div class="xp-col"><span>${vals[i]}</span><i style="height:${Math.max(6,vals[i]/max*92)}px"></i><small>${'SMTWTFS'[new Date(d+'T00:00:00').getDay()]}</small></div>`).join('')}</div>`; }
+function quests(){ const doneToday=state.tasks.filter(t=>t.done&&t.doneAt===todayISO()).length;
+ const doneWeek=state.tasks.filter(t=>t.done&&t.doneAt&&daysUntil(t.doneAt)>=-6).length;
+ const habitsToday=ensureGame().habits.filter(h=>h.dates.includes(todayISO())).length;
+ const wk=todayISO().slice(0,4)+'-W'+Math.ceil((new Date()-new Date(new Date().getFullYear(),0,1))/6048e5);
+ return [
+  {id:'d-task-'+todayISO(),type:'Daily',icon:'🎯',title:'Complete 1 task today',prog:Math.min(1,doneToday),goal:1,xp:30,coins:10},
+  {id:'d-habit-'+todayISO(),type:'Daily',icon:'🔥',title:'Check in 1 habit',prog:Math.min(1,habitsToday),goal:1,xp:20,coins:8},
+  {id:'d-focus-'+todayISO(),type:'Daily',icon:'🧠',title:'Play any mini-game',prog:ensureGame().log.some(x=>x.date===todayISO()&&/Focus|Memory|Reaction|Typing/.test(x.why))?1:0,goal:1,xp:25,coins:10},
+  {id:'w-task-'+wk,type:'Weekly',icon:'⚔️',title:'Complete 3 tasks this week',prog:Math.min(3,doneWeek),goal:3,xp:90,coins:35},
+  {id:'w-habit-'+wk,type:'Weekly',icon:'🌱',title:'5 habit check-ins this week',prog:Math.min(5,ensureGame().habits.reduce((a,h)=>a+h.dates.filter(d=>daysUntil(d)>=-6).length,0)),goal:5,xp:80,coins:30}
+ ]; }
+function questHTML(q){ const claimed=ensureGame().claims[q.id], ready=q.prog>=q.goal&&!claimed;
+ return `<div class="quest ${claimed?'claimed':''}"><div class="quest-ic">${q.icon}</div><div class="grow"><div class="title">${q.title} <span class="tag">${q.type}</span></div>
+ <div class="progress"><i style="width:${q.prog/q.goal*100}%"></i></div><div class="meta">${q.prog}/${q.goal} · Reward +${q.xp} XP · +${q.coins} 🪙</div></div>
+ <button class="btn sm ${ready?'primary':''}" data-claim="${q.id}" ${ready?'':'disabled'}>${claimed?'Claimed ✓':ready?'Claim':'Locked'}</button></div>`; }
+function gameHeroHTML(){ const g=ensureGame(), lp=levelProgress(g.xp), qs=quests(), daily=qs.filter(q=>q.type==='Daily'), dp=Math.round(daily.reduce((a,q)=>a+q.prog/q.goal,0)/daily.length*100);
+ return `<section class="game-hero glass"><div class="gh-left">${ring(lp.pct,'Lv '+lp.level,lp.toNext+' XP to next')}
+ <div><div class="eyebrow">Player HUD · ${esc(state.name)}</div><h2 class="gh-title">Level ${lp.level} Life Operator</h2>
+ <div class="progress big"><i style="width:${lp.pct}%"></i></div><p class="muted small">${g.xp} XP total · ${lp.pct}% to Level ${lp.level+1}</p>
+ <div class="hud-row"><span>🔥 ${g.streak}-day streak</span><span>🪙 ${g.coins} coins</span><span>🏆 ${g.achievements.length}/${ACHIEVEMENTS.length} badges</span></div></div></div>
+ <div class="gh-mid"><h3>Daily quests ${dp}%</h3>${daily.map(questHTML).join('')}</div>
+ <div class="gh-right"><h3>XP this week</h3>${weekChart()}<button class="btn primary" data-goto="games">🎮 Play & earn XP</button></div></section>`; }
+function leaderboardHTML(){ const g=ensureGame(); const rows=[...g.board,{name:state.name+' (You)',xp:g.xp,you:true}].sort((a,b)=>b.xp-a.xp);
+ return `<div class="list">${rows.map((r,i)=>`<div class="row ${r.you?'you-row':''}"><div class="rank">${['🥇','🥈','🥉'][i]||'#'+(i+1)}</div><div class="grow"><div class="title">${esc(r.name)}</div><div class="meta">Level ${levelOf(r.xp)}</div></div><strong>${r.xp} XP</strong></div>`).join('')}</div><p class="muted small">Local leaderboard on this device. Demo rivals are labelled; your XP is real from your actions.</p>`; }
+function achievementsHTML(){ const g=ensureGame(); return `<div class="badge-grid">${ACHIEVEMENTS.map(([id,icon,name,desc])=>{const un=g.achievements.includes(id);return `<div class="badge-card ${un?'unlocked':''}" title="${esc(desc)}"><div class="badge-ic">${un?icon:'🔒'}</div><strong>${name}</strong><span>${desc}</span></div>`}).join('')}</div>`; }
+
+/* mini-game runtime state (not persisted except scores) */
+let focusTimer=null, focusLeft=60, focusTotal=60, focusRunning=false;
+let mem={cards:[],open:[],matched:0,moves:0,started:0};
+let react={state:'idle',t0:0,timeout:null};
+const TYPE_SENTENCES=['Never forget an important thing and never lose control of your life','Small daily wins compound into a powerful life operating system','Focus deeply finish the quest and claim your experience points'];
+let typeState={text:TYPE_SENTENCES[0],start:0,done:false};
+function shuffle(a){return a.sort(()=>Math.random()-.5)}
+function newMemory(){ const icons=['🚀','🧠','🎯','🔥','💎','🌙','⚡','🎮']; mem={cards:shuffle([...icons,...icons].map((ic,i)=>({id:i,ic,up:false,done:false}))),open:[],matched:0,moves:0,started:Date.now()}; }
+newMemory();
+function viewGames(){ const g=ensureGame(), lp=levelProgress(g.xp);
+ return `<section class="hero game-banner"><div class="eyebrow">Quests & Games</div><h1>Play your life. Level up daily. 🎮</h1>
+ <p class="muted">Complete real tasks, habits and focus sessions to earn XP and coins. Every game below is playable and awards real progress.</p>
+ <div class="hud-row"><span>⚡ ${g.xp} XP</span><span>🪙 ${g.coins}</span><span>🔥 ${g.streak}-day streak</span><span>🏆 ${g.achievements.length} badges</span></div>
+ <div class="progress big" style="margin-top:14px"><i style="width:${lp.pct}%"></i></div><p class="muted small">Level ${lp.level} · ${lp.toNext} XP to Level ${lp.level+1}</p></section>
+ <div class="grid">
+ <div class="card span8 glass"><h2>🗺️ Quests</h2><p class="muted small">Auto-generated from your real tasks, habits and games.</p><div class="list">${quests().map(questHTML).join('')}</div></div>
+ <div class="card span4 glass"><h2>🏆 Local Leaderboard</h2>${leaderboardHTML()}</div>
+
+ <div class="card span6 glass game-card"><h2>🧠 Focus Timer</h2><p class="muted small">Pomodoro quest. Finish to earn XP. Best sessions: ${g.scores.focus||0}</p>
+  <div class="focus-wrap">${ring(focusTotal?Math.round((1-focusLeft/focusTotal)*100):0,Math.floor(focusLeft/60)+':'+String(focusLeft%60).padStart(2,'0'),focusRunning?'focusing…':'ready')}
+  <div><div class="chips">${[1,5,25].map(m=>`<button class="chip" data-focus-min="${m}">${m} min</button>`).join('')}</div>
+  <div class="actions"><button class="btn primary" id="focusStart">${focusRunning?'Pause':'Start focus'}</button><button class="btn" id="focusReset">Reset</button></div>
+  <p class="muted small">Reward: 20 XP per minute completed.</p></div></div></div>
+
+ <div class="card span6 glass game-card"><h2>🃏 Memory Match</h2><p class="muted small">Match 8 pairs. Moves: <strong id="memMoves">${mem.moves}</strong> · Matched: ${mem.matched}/8 ${g.scores.memory?`· Best win moves: ${g.scores.memory}`:''}</p>
+  <div class="memory-grid">${mem.cards.map((c,i)=>`<button class="mem-card ${c.up||c.done?'up':''} ${c.done?'done':''}" data-mem="${i}" aria-label="Memory card ${i+1}">${c.up||c.done?c.ic:'✦'}</button>`).join('')}</div>
+  <button class="btn" id="memRestart" style="margin-top:12px">Shuffle & restart</button></div>
+
+ <div class="card span6 glass game-card"><h2>⚡ Reaction Challenge</h2><p class="muted small">Wait for green, then click as fast as you can. ${g.scores.reaction?`Best: ${g.scores.reaction}ms`:''}</p>
+  <button id="reactBox" class="react-box ${react.state}">${react.state==='waiting'?'Wait for green…':react.state==='ready'?'CLICK!':'Click to start'}</button></div>
+
+ <div class="card span6 glass game-card"><h2>⌨️ Typing Challenge</h2><p class="muted small">Type the sentence exactly. ${g.scores.typing?`Best: ${g.scores.typing} WPM`:''}</p>
+  <p class="type-text">${esc(typeState.text)}</p>
+  <input id="typeInput" placeholder="Start typing here…" autocomplete="off" value="">
+  <div class="actions" style="margin-top:10px"><button class="btn" id="typeNew">New sentence</button><span class="muted small" id="typeResult"></span></div></div>
+
+ <div class="card span8 glass"><h2>🌱 Habit Streak Game</h2><p class="muted small">Check in daily. Each habit awards XP once per day.</p>
+  <form id="habitForm" class="ask"><input name="name" required placeholder="New habit e.g. Read 10 pages"><button class="btn primary">Add habit</button></form>
+  <div class="list">${g.habits.map(h=>{const done=h.dates.includes(todayISO());let streak=0;for(let i=done?0:1;;i++){if(h.dates.includes(todayISO(-i)))streak++;else break;}
+   return `<div class="row"><div class="quest-ic">${esc(h.icon||'🌱')}</div><div class="grow"><div class="title">${esc(h.name)}</div><div class="meta">🔥 ${streak}-day streak · ${h.dates.length} total check-ins</div>
+   <div class="progress"><i style="width:${Math.min(100,streak/7*100)}%"></i></div></div>
+   <button class="btn sm ${done?'':'primary'}" data-habit="${h.id}" ${done?'disabled':''}>${done?'Done today ✓':'Check in +15 XP'}</button>
+   <button class="btn sm danger" data-habit-del="${h.id}">Delete</button></div>`}).join('')||'<div class="empty">Add your first habit.</div>'}</div></div>
+ <div class="card span4 glass"><h2>📈 XP This Week</h2>${weekChart()}<h3 style="margin-top:16px">Recent rewards</h3><div class="list">${[...g.log].slice(-5).reverse().map(x=>`<div class="row"><div class="grow"><div class="title">+${x.xp} XP</div><div class="meta">${esc(x.why)} · ${fmtDate(x.date)}</div></div></div>`).join('')}</div></div>
+ <div class="card span12 glass"><h2>🏅 Achievements</h2>${achievementsHTML()}</div>
+ </div>`; }
+function viewSchedule(){ const today=todayISO(); const todays=sortedTasks(state.tasks.filter(t=>t.due===today||(!t.done&&t.due&&daysUntil(t.due)<0)));
+ const upcoming=sortedTasks(openTasks().filter(t=>t.due&&daysUntil(t.due)>0&&daysUntil(t.due)<=7));
+ const nowH=new Date().getHours();
+ const slots=[6,8,10,12,14,16,18,20,22].map(h=>{ const items=todays.filter(t=>{const th=t.time?Number(t.time.slice(0,2)):9;return th>=h&&th<h+2;});
+  return `<div class="slot ${h<=nowH&&nowH<h+2?'now':''}"><div class="slot-time">${String(h).padStart(2,'0')}:00${h<=nowH&&nowH<h+2?'<span>NOW</span>':''}</div><div class="slot-body">${items.map(taskRow).join('')||'<p class="muted small">Free block — focus, rest, or play a quest.</p>'}</div></div>`}).join('');
+ return `<section class="hero game-banner"><div class="eyebrow">Schedule · ${new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})}</div><h1>Today's timeline ◷</h1>
+ <p class="muted">Your day as a quest map. Complete blocks to earn XP. Add times when creating tasks for precise placement.</p></section>
+ <div class="grid"><div class="card span8 glass"><h2>Timeline</h2><div class="timeline">${slots}</div></div>
+ <div class="card span4 glass">${calendarHTML()}<h3 style="margin-top:18px">Next 7 days</h3><div class="list">${upcoming.map(taskRow).join('')||'<div class="empty">Nothing due in the next 7 days.</div>'}</div></div></div>`; }
+function bindGameActions(){
+ document.querySelectorAll('[data-goto]').forEach(b=>b.onclick=()=>{view=b.dataset.goto;render();});
+ document.querySelectorAll('[data-claim]').forEach(b=>b.onclick=()=>{ const q=quests().find(x=>x.id===b.dataset.claim); if(!q||ensureGame().claims[q.id]||q.prog<q.goal)return; ensureGame().claims[q.id]=todayISO(); award(q.xp,q.coins,'Quest: '+q.title); save(); render(); });
+ const fs=$('#focusStart'); if(fs) fs.onclick=()=>{ if(focusRunning){clearInterval(focusTimer);focusRunning=false;render();return;}
+   focusRunning=true; render(); focusTimer=setInterval(()=>{ focusLeft--; const el=document.querySelector('.focus-wrap .ring-center strong'); if(el)el.textContent=Math.floor(Math.max(0,focusLeft)/60)+':'+String(Math.max(0,focusLeft)%60).padStart(2,'0');
+     if(focusLeft<=0){ clearInterval(focusTimer); focusRunning=false; const mins=Math.max(1,Math.round(focusTotal/60)); ensureGame().scores.focus=(ensureGame().scores.focus||0)+1; award(mins*20,mins*5,'Focus session complete'); focusLeft=focusTotal; save(); render(); } },1000); };
+ const fr=$('#focusReset'); if(fr) fr.onclick=()=>{clearInterval(focusTimer);focusRunning=false;focusLeft=focusTotal;render();};
+ document.querySelectorAll('[data-focus-min]').forEach(b=>b.onclick=()=>{clearInterval(focusTimer);focusRunning=false;focusTotal=focusLeft=Number(b.dataset.focusMin)*60;render();});
+ document.querySelectorAll('[data-mem]').forEach(b=>b.onclick=()=>{ const c=mem.cards[Number(b.dataset.mem)]; if(!c||c.up||c.done||mem.open.length>=2)return; c.up=true; mem.open.push(c);
+   if(mem.open.length===2){ mem.moves++; const [a,b2]=mem.open; if(a.ic===b2.ic){a.done=b2.done=true;mem.matched++;mem.open=[]; if(mem.matched===8){ const secs=Math.round((Date.now()-mem.started)/1000); if(!ensureGame().scores.memory||mem.moves<ensureGame().scores.memory)ensureGame().scores.memory=mem.moves; award(Math.max(30,90-mem.moves*2),25,'Memory Match win in '+mem.moves+' moves · '+secs+'s'); save(); } }
+     else setTimeout(()=>{a.up=b2.up=false;mem.open=[];if(view==='games')render();},650); }
+   render(); });
+ const mr=$('#memRestart'); if(mr) mr.onclick=()=>{newMemory();render();};
+ const rb=$('#reactBox'); if(rb) rb.onclick=()=>{ if(react.state==='idle'||react.state==='done'){ react.state='waiting'; render(); react.timeout=setTimeout(()=>{react.state='ready';react.t0=performance.now(); if(view==='games')render();},900+Math.random()*2600); }
+   else if(react.state==='waiting'){ clearTimeout(react.timeout); react.state='idle'; toast('Too soon! Wait for green.'); render(); }
+   else if(react.state==='ready'){ const ms=Math.round(performance.now()-react.t0); react.state='done'; if(!ensureGame().scores.reaction||ms<ensureGame().scores.reaction)ensureGame().scores.reaction=ms; award(ms<300?40:ms<450?25:15,10,'Reaction '+ms+'ms'); save(); render(); setTimeout(()=>{react.state='idle';if(view==='games')render();},1200); } };
+ const ti=$('#typeInput'); if(ti) ti.oninput=()=>{ if(!typeState.start&&ti.value)typeState.start=Date.now(); if(ti.value===typeState.text&&!typeState.done){ typeState.done=true; const mins=(Date.now()-typeState.start)/60000; const wpm=Math.max(1,Math.round((typeState.text.split(' ').length)/mins)); if(wpm>ensureGame().scores.typing)ensureGame().scores.typing=wpm; award(Math.min(60,15+wpm),15,'Typing '+wpm+' WPM'); save(); render(); } };
+ const tn=$('#typeNew'); if(tn) tn.onclick=()=>{ typeState={text:TYPE_SENTENCES[Math.floor(Math.random()*TYPE_SENTENCES.length)],start:0,done:false}; render(); };
+ const hf=$('#habitForm'); if(hf) hf.onsubmit=e=>{e.preventDefault(); const name=new FormData(hf).get('name'); ensureGame().habits.push({id:uid(),name,icon:'🌱',dates:[]}); save(); render(); toast('Habit added 🌱');};
+ document.querySelectorAll('[data-habit]').forEach(b=>b.onclick=()=>{ const h=ensureGame().habits.find(x=>x.id===b.dataset.habit); if(!h||h.dates.includes(todayISO()))return; h.dates.push(todayISO()); award(15,5,'Habit: '+h.name); save(); render(); });
+ document.querySelectorAll('[data-habit-del]').forEach(b=>b.onclick=()=>{ ensureGame().habits=ensureGame().habits.filter(x=>x.id!==b.dataset.habitDel); save(); render(); });
+}
+
 render();
