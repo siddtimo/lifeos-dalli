@@ -28,7 +28,7 @@ const opportunities = [
   { id:'opp6', title:'GitHub Student Developer Pack', type:'Student Benefit', org:'GitHub', deadline:'2027-12-31', source:'https://education.github.com/pack', note:'Free tools for verified students.', tags:['Student','Developer','Free'] }
 ];
 
-app.get('/api/health', (req, res) => res.json({ ok: true, app: 'LIFEOS', version: '1.0.0', time: new Date().toISOString() }));
+app.get('/api/health', (req, res) => res.json({ ok: true, app: 'LIFEOS', version: '2.0.0', time: new Date().toISOString() }));
 app.get('/api/opportunities', (req, res) => res.json({ opportunities, disclaimer: 'Curated starting points. Always verify deadline and eligibility at the official source.' }));
 app.get('*', (req, res) => {
   if (req.path.startsWith('/api/')) return res.status(404).json({ error: 'Not found' });

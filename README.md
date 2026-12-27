@@ -30,6 +30,16 @@ wrapped build (e.g. Capacitor / React Native), App Store review, and signing
 certificates. The PWA is the installable app today; wrapping this codebase with
 Capacitor is the documented path to the stores.
 
+## LIFEOS 2.0 — Gamified Edition 🎮
+
+- **Player HUD** — XP, level with progress ring/bar, coins, daily streak, badges.
+- **Quests** — daily/weekly quests auto-generated from real tasks, habits and games; claim XP/coins.
+- **Achievements** — 12 unlockable badges with confetti + level-up celebrations.
+- **Mini-games (all playable, all award XP)** — Focus Timer (Pomodoro 1/5/25 min), Memory Match (8 pairs), Reaction Challenge (ms score), Typing Challenge (WPM), Habit Streak game (daily check-ins).
+- **Schedule** — today's timeline with NOW marker, time-blocked tasks, next-7-days, calendar.
+- **Local leaderboard + XP-this-week chart** — your real XP vs clearly-labelled demo rivals, on-device.
+- **Design** — glassmorphism, animated gradient mesh, grid overlay, micro-animations, dark/light, responsive, reduced-motion support.
+
 ## Features (all genuinely interactive)
 
 - **Overview dashboard** — greeting, AI ask bar, today's priorities, deadlines,
