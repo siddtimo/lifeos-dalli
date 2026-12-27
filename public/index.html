@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LIFEOS — The AI Operating System for Everyday Life</title>
+<meta name="description" content="Never forget an important thing. Never lose control of your life. Tasks, documents, finance, family and opportunities in one intelligent platform.">
+<meta name="theme-color" content="#0b0f14">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon.svg">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand"><img src="/icon.svg" alt="" width="38" height="38"><div><strong>LIFEOS</strong><span>Life, under control</span></div></div>
+    <nav id="nav" aria-label="Main"></nav>
+    <div class="side-foot">
+      <button class="btn ghost" id="installBtn" hidden>Install app</button>
+      <button class="btn ghost" id="themeBtn">Toggle theme</button>
+      <p>Private by design.<br>Your data stays in this browser.</p>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+  <main class="main">
+    <header class="topbar">
+      <button class="icon-btn" id="menuBtn" aria-label="Open menu">☰</button>
+      <div class="search"><input id="globalSearch" type="search" placeholder="Search tasks, documents, expenses…  (Enter)" aria-label="Search everything"></div>
+      <span class="demo-pill" id="demoPill">Demo data</span>
+      <div class="avatar" id="avatar" title="Profile">S</div>
+    </header>
+    <section id="view" class="view" aria-live="polite"></section>
+    <footer class="foot">LIFEOS · Never forget an important thing. · Demo seed is clearly labelled — clear it in Settings. AI here is on-device rule-based parsing; no private data leaves your browser.</footer>
+  </main>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script src="/app.js"></script>
+</body>
+</html>
